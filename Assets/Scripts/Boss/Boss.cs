@@ -8,6 +8,7 @@ public class Boss : Entity
 
     public BossCombatState combatState { get; private set; }
     public BossMoveState moveState { get; private set; }
+    public BossTurnState turnState { get; private set; }
 
 
     public enum STATES
@@ -15,7 +16,7 @@ public class Boss : Entity
         COMBAT,
         MOVE,
         BLOCK,
-        PARRY,
+        TURN,
         HIT,
         DEATH
 
@@ -27,8 +28,17 @@ public class Boss : Entity
     public Transform target;
 
     public float meleeRange = 2.5f;
-    public float turnThreshold = 65f;
+
+    [Header("Facing")]
+    public float combatFacingSpeed = 90f;
+    public float turnThreshold = 60f;
     public float combatDecisionDelay = 0.4f;
+
+    [Header("Turn Timing")]
+    public float turn90Duration = 0.6f;
+    public float turn180Duration = 1f;
+
+    public bool TurnAnimationFinished { get; private set; }
 
     // Start chasing beyond this distance.
     // meleeRange remains the distance at which the boss stops.
@@ -45,6 +55,8 @@ public class Boss : Entity
         stateMachine = new BossStateMachine();
         combatState = new BossCombatState(this, stateMachine, "Combat");
         moveState = new BossMoveState(this, stateMachine, "Move");
+        turnState = new BossTurnState(this, stateMachine, "Turn");
+
     }
 
     private void Start()
@@ -127,5 +139,47 @@ public class Boss : Entity
 
         return Vector3.SignedAngle(
             transform.forward, direction, Vector3.up);
+    }
+
+    public void BeginTurnAnimation()
+    {
+        TurnAnimationFinished = false;
+    }
+
+    public void FinishTurnAnimation()
+    {
+        Debug.Log($"Turn event received. Current state: {CURRENT_STATE}");
+        if (stateMachine.currentState == turnState)
+            TurnAnimationFinished = true;
+
+    }
+
+    public void FaceTargetInCombat()
+    {
+        if (target == null)
+            return;
+
+        Vector3 direction = target.position - rb.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.001f)
+            return;
+
+        Quaternion desiredRotation =
+            Quaternion.LookRotation(direction, Vector3.up);
+
+        rb.MoveRotation(Quaternion.RotateTowards(
+            rb.rotation,
+            desiredRotation,
+            combatFacingSpeed * Time.fixedDeltaTime));
+    }
+
+    private void OnAnimatorMove()
+    {
+        if (stateMachine == null ||
+            stateMachine.currentState != turnState)
+            return;
+
+        rb.MoveRotation(rb.rotation * animator.deltaRotation);
     }
 }

@@ -28,10 +28,18 @@ public class BossCombatState : BossState
         if (boss.target == null || boss.IsReactingToBlock)
             return;
 
+        // Wait after entering Combat before choosing another action.
         stateTimer -= Time.deltaTime;
 
         if (stateTimer > 0f)
             return;
+
+        // Only request another turn once the delay has finished.
+        if (Mathf.Abs(boss.AngleToTarget()) > boss.turnThreshold)
+        {
+            stateMachine.ChangeState(boss.turnState);
+            return;
+        }
 
         if (boss.DistanceToTarget() > boss.chaseStartRange)
         {
@@ -43,6 +51,13 @@ public class BossCombatState : BossState
     public override void FixedUpdate()
     {
         boss.StopMovement();
+
+        //if (boss.target == null || boss.IsReactingToBlock)
+        //    return;
+
+        //// Leave large rotations to TurnState.
+        //if (Mathf.Abs(boss.AngleToTarget()) <= boss.turnThreshold)
+        //    boss.FaceTargetInCombat();
     }
 
     public override void Exit()
