@@ -1,16 +1,19 @@
 using UnityEngine;
 
-public class BossStateMachine : MonoBehaviour
+public class BossStateMachine
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    public BossState currentState { get; private set; }
+
+    public void Initialize(BossState _startState)
     {
-        
+        currentState = _startState;
+        currentState.Enter();
     }
 
-    // Update is called once per frame
-    void Update()
+    public void ChangeState(BossState _newState)
     {
-        
+        currentState.Exit();
+        currentState = _newState;
+        currentState.Enter();
     }
 }

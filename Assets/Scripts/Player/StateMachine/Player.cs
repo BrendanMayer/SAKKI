@@ -68,10 +68,6 @@ public class Player : Entity
 
     private void Start()
     { 
-
-        
-        
-        
         playerCamera = Camera.main;
         stateMachine.Initialize(equipState);
         
