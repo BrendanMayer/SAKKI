@@ -31,8 +31,8 @@ public class PlayerState
     {
         //stateTimer -= Time.deltaTime;
         
-        player.SetVelocity();
         player.HandleMouseLook();
+        player.SetVelocity();
         Vector2 input = PlayerInputManager.instance.ReturnInputVector();
         float smoothTime = 0.1f;
 

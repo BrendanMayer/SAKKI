@@ -101,11 +101,32 @@ public class Player : Entity
         }
     }
 
-   
 
-    
 
-    
+
+    public void SetVelocity()
+    {
+        Vector2 input = PlayerInputManager.instance.ReturnInputVectorNormalized();
+
+        Vector3 forward = playerCamera.transform.forward;
+        Vector3 right = playerCamera.transform.right;
+
+        // Keep movement horizontal when looking up or down.
+        forward.y = 0f;
+        right.y = 0f;
+        forward.Normalize();
+        right.Normalize();
+
+        Vector3 direction = forward * input.y + right * input.x;
+        direction = Vector3.ClampMagnitude(direction, 1f);
+
+        rb.linearVelocity = new Vector3(
+            direction.x * moveSpeed,
+            rb.linearVelocity.y,
+            direction.z * moveSpeed
+        );
+    }
+
 
     public void HandleMouseLook() {
         Vector2 rawMouseDelta = PlayerInputManager.instance.ReturnMouseInputRaw();

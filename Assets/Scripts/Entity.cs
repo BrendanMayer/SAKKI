@@ -23,12 +23,7 @@ public class Entity : MonoBehaviour, IDamageable
         InitializeComponents();
     }
 
-    public void SetVelocity()
-    {
-        Vector3 moveDirection = CalculateMoveDirection();
-        moveDirection *= moveSpeed;
-        rb.linearVelocity = new Vector3(moveDirection.x, rb.linearVelocity.y, moveDirection.z);
-    }
+    
 
     public Vector3 CalculateMoveDirection()
     {
