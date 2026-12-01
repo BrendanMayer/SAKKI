@@ -12,11 +12,15 @@ public class Entity : MonoBehaviour, IDamageable
     public int health;
     public int damage;
 
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    protected void InitializeComponents()
     {
         rb = GetComponent<Rigidbody>();
         animator = GetComponentInChildren<Animator>();
+    }
+
+    private void Start()
+    {
+        InitializeComponents();
     }
 
     public void SetVelocity()
