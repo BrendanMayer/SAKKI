@@ -7,6 +7,7 @@ public class Boss : Entity
     public BossStateMachine stateMachine { get; private set; }
 
     public BossCombatState combatState { get; private set; }
+    public BossMoveState moveState { get; private set; }
 
 
     public enum STATES
@@ -36,12 +37,18 @@ public class Boss : Entity
     {
         stateMachine = new BossStateMachine();
         combatState = new BossCombatState(this, stateMachine, "Combat");
+        moveState = new BossMoveState(this, stateMachine, "Move");
 
     }
 
     private void Start()
     {
         stateMachine.Initialize(combatState);
+    }
+
+    private void Update()
+    {
+        stateMachine.currentState.Update();
     }
 
     public float DistanceToTarget()
