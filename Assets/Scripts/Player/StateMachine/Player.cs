@@ -67,7 +67,8 @@ public class Player : Entity
     }
 
     private void Start()
-    { 
+    {
+        InitializeComponents();
         playerCamera = Camera.main;
         stateMachine.Initialize(equipState);
         

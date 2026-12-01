@@ -32,6 +32,10 @@ public class BossState
         
     }
 
+    public virtual void FixedUpdate()
+    {
+    }
+
     public virtual void Exit()
     {
         boss.animator.SetBool(animBoolName, false);
