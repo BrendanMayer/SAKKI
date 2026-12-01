@@ -1,0 +1,11 @@
+# Ignore everything at the root
+/*
+
+# Keep these files and allow the Assets folder
+!/.gitignore
+!/Assets/
+
+# Only track Scripts inside Assets
+/Assets/*
+!/Assets/Scripts/
+!/Assets/Scripts.meta
