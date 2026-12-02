@@ -43,14 +43,15 @@ public class PlayerState
         player.katanaAnim.SetFloat("YMoveInput", input.y, smoothTime, Time.deltaTime);
 
 
-        // A fresh press can interrupt the current parry with another parry.
-        if (PlayerInputManager.instance.IsBlockJustPressed()
-            && player.parryWindow
-            && player.parryFlag)
+        if (PlayerInputManager.instance.IsBlockJustPressed())
         {
-            player.parryFlag = false;
-            stateMachine.ChangeState(player.parryState);
-            
+            // Arm the opportunity; don't play Parry yet.
+            player.BeginParry();
+
+            // Keep an existing successful-parry reaction playing.
+            if (stateMachine.currentState != player.parryState)
+                stateMachine.ChangeState(player.blockState);
+
             return;
         }
 

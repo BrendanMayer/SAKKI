@@ -28,11 +28,8 @@ public class Player : Entity
     [SerializeField] private float mouseSensitivity = 0.15f;
     [SerializeField] private float mouseSmoothing = 20f;
 
-    [Header("Parry Settings")]
-    [SerializeField] private float parryDuration;
-    private float parryTimer;
-    public bool parryWindow;
-    public bool parryFlag;
+   
+    
     public bool equipStateFinished;
     private float pitch;
     private Vector2 smoothedMouseDelta;
@@ -44,8 +41,34 @@ public class Player : Entity
     [Range(1f, 1.5f)]
     public float bossPushMultiplier = 1.05f;
 
+    public enum HitResult
+    {
+        Damaged,
+        Blocked,
+        Parried,
+        Ignored
+    }
+
+    [Header("Defence")]
+    [Range(0f, 360f)]
+    public float defenceAngle = 120f;
+
+    public float parryActiveDuration = 0.2f;
+
+    private float parryActiveUntil = float.NegativeInfinity;
+
     private Vector3 bossPushVelocity;
     private float bossPushExpires;
+
+    [Header("Parry Spam Penalty")]
+    public float parryResetDelay = 0.6f;
+    public float minimumParryWindow = 0.04f;
+
+    [Range(0.1f, 1f)]
+    public float repeatedParryMultiplier = 0.5f;
+
+    private int parryAttemptStreak;
+    private float lastParryAttemptTime = float.NegativeInfinity;
 
 
     public enum STATES
@@ -82,7 +105,7 @@ public class Player : Entity
         playerCamera = Camera.main;
         stateMachine.Initialize(equipState);
         
-        parryTimer = parryDuration;
+        
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
@@ -93,22 +116,7 @@ public class Player : Entity
     {
         stateMachine.currentState.Update();
 
-        if (parryWindow)
-        {
-            parryTimer -= Time.deltaTime;
-            if (parryTimer <= 0)
-            {
-                parryWindow = false;
-                parryTimer = parryDuration;
-            }
-        }
-        if (PlayerInputManager.instance.IsParryTimerTapped())
-        {
-            parryWindow = true;
-            parryTimer = parryDuration;
-            
-            parryFlag = true;
-        }
+        
     }
 
 
@@ -195,10 +203,7 @@ public class Player : Entity
 
     public void AnimationTrigger() => stateMachine.currentState.AnimationFinishTrigger();
 
-    public void SetParryWindow(bool _parryWindow)
-    {
-        parryWindow = _parryWindow;
-    }
+  
 
     private void OnCollisionEnter(Collision collision)
     {
@@ -245,5 +250,111 @@ public class Player : Entity
         // Collision callbacks refresh this while contact continues.
         // Brief grace bridges the next physics update.
         bossPushExpires = Time.fixedTime + Time.fixedDeltaTime * 2f;
+    }
+
+    public void BeginParry()
+    {
+        // Clicking again during an active window cannot extend it.
+        if (Time.time < parryActiveUntil)
+            return;
+
+        if (Time.time - lastParryAttemptTime >= parryResetDelay)
+            parryAttemptStreak = 0;
+
+        float duration = Mathf.Max(
+            minimumParryWindow,
+            parryActiveDuration *
+            Mathf.Pow(repeatedParryMultiplier, parryAttemptStreak));
+
+        parryActiveUntil = Time.time + duration;
+        lastParryAttemptTime = Time.time;
+
+        parryAttemptStreak = Mathf.Min(parryAttemptStreak + 1, 10);
+    }
+
+    public void EndParry()
+    {
+        parryActiveUntil = float.NegativeInfinity;
+    }
+
+    private bool IsAttackInFront(Vector3 attackerPosition)
+    {
+        Vector3 direction = attackerPosition - transform.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.0001f)
+            return true;
+
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+
+        return Vector3.Angle(forward, direction)
+            <= defenceAngle * 0.5f;
+    }
+
+    public HitResult ReceiveBossHit(
+        int amount,
+        Vector3 attackerPosition,
+        bool blockable,
+        bool parryable)
+    {
+        if (health <= 0)
+            return HitResult.Ignored;
+
+        bool inFront = IsAttackInFront(attackerPosition);
+
+        bool canDeflect =
+         stateMachine.currentState == blockState ||
+         stateMachine.currentState == parryState;
+
+        bool activeParry =
+            canDeflect && Time.time < parryActiveUntil;
+
+        // Check parry first.
+        if (inFront && parryable && activeParry)
+        {
+            EndParry();
+
+            // Reward correct timing: the next attempt gets a full window.
+            parryAttemptStreak = 0;
+
+            stateMachine.ChangeState(parryState);
+            return HitResult.Parried;
+        }
+
+        bool holdingGuard =
+            stateMachine.currentState == blockState &&
+            PlayerInputManager.instance.IsBlockHeld();
+
+        if (inFront && blockable && holdingGuard)
+        {
+            animator.SetTrigger("BlockHit");
+            katanaAnim.SetTrigger("BlockHit");
+
+            return HitResult.Blocked;
+        }
+
+        Damage(amount);
+        return HitResult.Damaged;
+    }
+
+    public void FinishParry()
+    {
+        if (stateMachine.currentState != parryState)
+            return;
+
+        if (PlayerInputManager.instance.IsBlockHeld())
+            stateMachine.ChangeState(blockState);
+        else
+            stateMachine.ChangeState(idleState);
+    }
+
+    public void RestartParryAnimation()
+    {
+        animator.ResetTrigger("BlockHit");
+        katanaAnim.ResetTrigger("BlockHit");
+
+        animator.Play("Base Layer.Parry", 0, 0f);
+        katanaAnim.Play("Base Layer.Parry", 0, 0f);
     }
 }

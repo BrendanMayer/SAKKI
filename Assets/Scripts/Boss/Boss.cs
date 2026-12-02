@@ -78,6 +78,10 @@ public class Boss : Entity
 
     public int CurrentComboStep { get; private set; }
 
+    [Header("Attack Defence Rules")]
+    public bool currentAttackBlockable = true;
+    public bool currentAttackParryable = true;
+
     private void Awake()
     {
         InitializeComponents();
@@ -328,6 +332,23 @@ public class Boss : Entity
 
             if (angle > attackHitAngle * 0.5f)
                 return;
+        }
+
+        Player hitPlayer = target.GetComponentInParent<Player>();
+
+        if (hitPlayer != null)
+        {
+            // Consume this swing even if it is blocked or parried.
+            hitAppliedThisSwing = true;
+
+            Player.HitResult result = hitPlayer.ReceiveBossHit(
+                damage,
+                transform.position,
+                currentAttackBlockable,
+                currentAttackParryable);
+
+            // Boss reactions/posture can use this result later.
+            return;
         }
 
         IDamageable damageable =

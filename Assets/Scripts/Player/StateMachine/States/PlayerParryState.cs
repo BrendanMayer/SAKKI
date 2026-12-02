@@ -9,8 +9,11 @@ public class PlayerParryState : PlayerState
     public override void Enter()
     {
         base.Enter();
-        player.parryFlag = false;
+
+        player.CURRENT_STATE = Player.STATES.PARRY;
+        player.RestartParryAnimation();
     }
+
 
     public override void Update()
     {
@@ -22,6 +25,7 @@ public class PlayerParryState : PlayerState
 
     public override void Exit()
     {
+        
         base.Exit();
     }
 }

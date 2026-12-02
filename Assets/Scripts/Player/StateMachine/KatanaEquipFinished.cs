@@ -13,6 +13,12 @@ public class KatanaEquipFinished : MonoBehaviour
     public void AnimationFinished()
     {
         player.AnimationTrigger();
+
+    }
+
+    public void ParryFinished()
+    {
+        player.FinishParry();
     }
 
 }
