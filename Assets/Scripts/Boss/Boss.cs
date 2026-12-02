@@ -9,6 +9,7 @@ public class Boss : Entity
     public BossCombatState combatState { get; private set; }
     public BossMoveState moveState { get; private set; }
     public BossTurnState turnState { get; private set; }
+    public BossAttackState attackState { get; private set; }
 
 
     public enum STATES
@@ -17,7 +18,7 @@ public class Boss : Entity
         MOVE,
         BLOCK,
         TURN,
-        HIT,
+        ATTACK,
         DEATH
 
     }
@@ -45,8 +46,37 @@ public class Boss : Entity
     public float chaseStartRange = 3f;
     public float rotationSpeed = 360f; // Degrees per second.
 
+    [Header("Attack")]
+    public float attackCooldown = 1f;
+
+    public bool AttackAnimationFinished { get; private set; }
+    public bool AttackDamageActive { get; private set; }
+
+    private float nextAttackTime;
+
+    public bool CanAttack => Time.time >= nextAttackTime;
+
     public bool IsGuarding { get; set; }
     public bool IsReactingToBlock { get; private set; }
+
+    public Vector3 AttackMovementVelocity { get; private set; }
+
+    [Header("Attack Hit Detection")]
+    public float attackHitRange = 3f;
+
+    // Full cone width: 100 means 50 degrees either side.
+    [Range(0f, 360f)]
+    public float attackHitAngle = 100f;
+
+    public float attackHeightTolerance = 2f;
+
+    private bool hitAppliedThisSwing;
+
+    [Header("Combo")]
+    [Min(1)]
+    public int comboLength = 4;
+
+    public int CurrentComboStep { get; private set; }
 
     private void Awake()
     {
@@ -56,6 +86,7 @@ public class Boss : Entity
         combatState = new BossCombatState(this, stateMachine, "Combat");
         moveState = new BossMoveState(this, stateMachine, "Move");
         turnState = new BossTurnState(this, stateMachine, "Turn");
+        attackState = new BossAttackState(this, stateMachine, "Attack");
 
     }
 
@@ -176,10 +207,136 @@ public class Boss : Entity
 
     private void OnAnimatorMove()
     {
-        if (stateMachine == null ||
-            stateMachine.currentState != turnState)
+        if (stateMachine == null)
             return;
 
-        rb.MoveRotation(rb.rotation * animator.deltaRotation);
+        if (stateMachine.currentState == turnState)
+        {
+            rb.MoveRotation(rb.rotation * animator.deltaRotation);
+        }
+        else if (stateMachine.currentState == attackState)
+        {
+            Vector3 movement = animator.deltaPosition;
+            movement.y = 0f;
+
+            AttackMovementVelocity =
+                movement / Time.fixedDeltaTime;
+
+            rb.linearVelocity = new Vector3(
+                AttackMovementVelocity.x,
+                rb.linearVelocity.y,
+                AttackMovementVelocity.z);
+        }
+    }
+
+    public void BeginAttack()
+    {
+        AttackAnimationFinished = false;
+        AttackDamageActive = false;
+        hitAppliedThisSwing = false;
+
+        CurrentComboStep = 1;
+        animator.SetInteger("ComboStep", CurrentComboStep);
+    }
+
+    public void AdvanceCombo(int completedStep)
+    {
+        if (stateMachine.currentState != attackState ||
+            AttackAnimationFinished ||
+            completedStep != CurrentComboStep ||
+            CurrentComboStep >= comboLength)
+            return;
+
+        AttackDamageActive = false;
+
+        CurrentComboStep++;
+        animator.SetInteger("ComboStep", CurrentComboStep);
+    }
+
+    // Animation event: beginning of the damaging swing.
+    public void OpenAttackDamage()
+    {
+        if (stateMachine.currentState != attackState ||
+            AttackAnimationFinished)
+            return;
+
+        AttackDamageActive = true;
+        hitAppliedThisSwing = false;
+    }
+
+    // Animation event: end of the damaging swing.
+    public void CloseAttackDamage()
+    {
+        if (stateMachine.currentState != attackState)
+            return;
+
+        AttackDamageActive = false;
+    }
+
+    // Animation event: after the attack's recovery finishes.
+    public void FinishAttackAnimation(int completedStep)
+    {
+        if (stateMachine.currentState != attackState ||
+            completedStep != CurrentComboStep ||
+            CurrentComboStep != comboLength)
+            return;
+
+        AttackDamageActive = false;
+        AttackAnimationFinished = true;
+    }
+
+    public void EndAttack()
+    {
+        AttackDamageActive = false;
+
+        // Pause between attacks, starting when this action ends.
+        nextAttackTime = Time.time + attackCooldown;
+        AttackMovementVelocity = Vector3.zero;
+    }
+
+    // Animation event at the swing's impact moment.
+    public void CheckAttackHit()
+    {
+        if (stateMachine.currentState != attackState ||
+            !AttackDamageActive ||
+            AttackAnimationFinished ||
+            hitAppliedThisSwing ||
+            target == null)
+            return;
+
+        Vector3 offset = target.position - transform.position;
+
+        // Avoid hitting targets on a different floor.
+        if (Mathf.Abs(offset.y) > attackHeightTolerance)
+            return;
+
+        Vector3 flatOffset = offset;
+        flatOffset.y = 0f;
+
+        if (flatOffset.sqrMagnitude >
+            attackHitRange * attackHitRange)
+            return;
+
+        Vector3 flatForward = transform.forward;
+        flatForward.y = 0f;
+
+        // At essentially the same horizontal position,
+        // treat the target as inside the cone.
+        if (flatOffset.sqrMagnitude > 0.0001f)
+        {
+            float angle = Vector3.Angle(flatForward, flatOffset);
+
+            if (angle > attackHitAngle * 0.5f)
+                return;
+        }
+
+        IDamageable damageable =
+            target.GetComponentInParent<IDamageable>();
+
+        if (damageable == null)
+            return;
+
+        hitAppliedThisSwing = true;
+        damageable.Damage(damage);
     }
 }

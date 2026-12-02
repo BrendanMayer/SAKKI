@@ -37,6 +37,16 @@ public class Player : Entity
     private float pitch;
     private Vector2 smoothedMouseDelta;
 
+    [Header("Movement Response")]
+    public float movementAcceleration = 25f;
+
+    [Header("Boss Contact Push")]
+    [Range(1f, 1.5f)]
+    public float bossPushMultiplier = 1.05f;
+
+    private Vector3 bossPushVelocity;
+    private float bossPushExpires;
+
 
     public enum STATES
     {
@@ -120,11 +130,40 @@ public class Player : Entity
         Vector3 direction = forward * input.y + right * input.x;
         direction = Vector3.ClampMagnitude(direction, 1f);
 
+        Vector3 desiredVelocity = direction * moveSpeed;
+
+        Vector3 horizontalVelocity = new Vector3(
+            rb.linearVelocity.x,
+            0f,
+            rb.linearVelocity.z);
+
+        horizontalVelocity = Vector3.MoveTowards(
+            horizontalVelocity,
+            desiredVelocity,
+            movementAcceleration * Time.fixedDeltaTime);
+
+        if (Time.fixedTime < bossPushExpires &&
+        bossPushVelocity.sqrMagnitude > 0.001f)
+        {
+            Vector3 pushDirection = bossPushVelocity.normalized;
+            float pushSpeed = bossPushVelocity.magnitude;
+
+            float currentSpeedAlongPush =
+                Vector3.Dot(horizontalVelocity, pushDirection);
+
+            // Keep any sideways movement, but ensure the player
+            // moves forward with the boss instead of resisting it.
+            if (currentSpeedAlongPush < pushSpeed)
+            {
+                horizontalVelocity += pushDirection *
+                    (pushSpeed - currentSpeedAlongPush);
+            }
+        }
+
         rb.linearVelocity = new Vector3(
-            direction.x * moveSpeed,
+            horizontalVelocity.x,
             rb.linearVelocity.y,
-            direction.z * moveSpeed
-        );
+            horizontalVelocity.z);
     }
 
 
@@ -159,5 +198,52 @@ public class Player : Entity
     public void SetParryWindow(bool _parryWindow)
     {
         parryWindow = _parryWindow;
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        ReadBossPush(collision);
+    }
+
+    private void OnCollisionStay(Collision collision)
+    {
+        ReadBossPush(collision);
+    }
+
+    private void ReadBossPush(Collision collision)
+    {
+        Boss boss = collision.collider.GetComponentInParent<Boss>();
+
+        if (boss == null ||
+            boss.stateMachine.currentState != boss.attackState)
+            return;
+
+        Vector3 movement = boss.AttackMovementVelocity;
+        movement.y = 0f;
+
+        if (movement.sqrMagnitude < 0.01f)
+            return;
+
+        Vector3 pushDirection = movement.normalized;
+
+        Vector3 bossForward = boss.transform.forward;
+        bossForward.y = 0f;
+
+        // Only forward-moving attacks create this shove.
+        if (Vector3.Dot(pushDirection, bossForward.normalized) < 0.5f)
+            return;
+
+        Vector3 toPlayer = rb.position - boss.rb.position;
+        toPlayer.y = 0f;
+
+        // Don't push someone touching the boss from behind.
+        if (Vector3.Dot(toPlayer, pushDirection) <= 0f)
+            return;
+
+        bossPushVelocity = movement * bossPushMultiplier;
+
+        // Collision callbacks refresh this while contact continues.
+        // Brief grace bridges the next physics update.
+        bossPushExpires = Time.fixedTime + Time.fixedDeltaTime * 2f;
     }
 }

@@ -9,8 +9,8 @@ public class Entity : MonoBehaviour, IDamageable
     public float moveSpeed = 5f;
 
     [Header("Combat Settings")]
-    public int health;
-    public int damage;
+    public int health = 100;
+    public int damage = 20;
 
     protected void InitializeComponents()
     {
@@ -35,5 +35,14 @@ public class Entity : MonoBehaviour, IDamageable
     public void Damage(int _damage)
     {
         health -= _damage;
+        Player player;
+        Boss boss;
+        if (player = GetComponent<Player>()) {
+            UIManager.instance.health.DamagePoints(_damage);
+        }
+        else if (boss = GetComponent<Boss>())
+        {
+            UIManager.instance.bossHealth.DamagePoints(_damage);
+        }
     }
 }

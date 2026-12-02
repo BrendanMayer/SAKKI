@@ -28,22 +28,29 @@ public class BossCombatState : BossState
         if (boss.target == null || boss.IsReactingToBlock)
             return;
 
-        // Wait after entering Combat before choosing another action.
         stateTimer -= Time.deltaTime;
 
         if (stateTimer > 0f)
             return;
 
-        // Only request another turn once the delay has finished.
         if (Mathf.Abs(boss.AngleToTarget()) > boss.turnThreshold)
         {
             stateMachine.ChangeState(boss.turnState);
             return;
         }
 
-        if (boss.DistanceToTarget() > boss.chaseStartRange)
+        // Slightly larger than Move's stopping tolerance.
+        float attackDistance = boss.meleeRange + 0.1f;
+
+        if (boss.DistanceToTarget() > attackDistance)
         {
             stateMachine.ChangeState(boss.moveState);
+            return;
+        }
+
+        if (boss.CanAttack)
+        {
+            stateMachine.ChangeState(boss.attackState);
             return;
         }
     }

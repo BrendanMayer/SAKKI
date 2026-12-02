@@ -4,8 +4,8 @@ public class UIManager : MonoBehaviour
 {
     public static UIManager instance { get; private set; }
 
-    [SerializeField] private EnergyBar health;
-    [SerializeField] private EnergyBar bossHealth;
+    public EnergyBar health;
+    public EnergyBar bossHealth;
 
     [SerializeField] private float maxHealth = 100f;
 
