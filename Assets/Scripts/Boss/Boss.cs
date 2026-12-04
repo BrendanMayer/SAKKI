@@ -1,6 +1,8 @@
+using Newtonsoft.Json.Bson;
 using Unity.IO.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.VFX;
 
 public class Boss : Entity
 {
@@ -72,11 +74,47 @@ public class Boss : Entity
 
     private bool hitAppliedThisSwing;
 
+    [Header("Attack Movement")]
+    public float attackStopDistance = 1.5f;
+
     [Header("Combo")]
     [Min(1)]
     public int comboLength = 4;
 
     public int CurrentComboStep { get; private set; }
+
+    [Header("Attack Selection")]
+    public int AttackChoice { get; private set; } = 1;
+    
+
+    [Header("Lunge")]
+    public float lungeMinRange = 4f;
+    public float lungeMaxRange = 7f;
+    public float lungeCooldown = 5f;
+
+    private float nextLungeTime;
+
+    [Header("Lunge Distance")]
+    // Horizontal travel in the original clip AFTER the takeoff event.
+    public float authoredLungeTravel = 4f;
+
+    // Maximum distance this attack is allowed to travel.
+    public float maxLungeTravel = 9f;
+
+    private bool lungeDistanceLocked;
+    private float lungeMovementScale;
+    private float lungeTravelRemaining;
+
+    [Header("Lunge Prediction")]
+    // Seconds from LockLungeDistance to CheckAttackHit.
+    public float lungeTimeToImpact = 0.35f;
+
+    // Set this to the player's normal maximum movement speed.
+    public float predictionSpeedLimit = 5f;
+
+    public float maxPredictionDistance = 2f;
+    private float lungeLockTime;
+    private float measuredLungeTravel;
 
     [Header("Attack Defence Rules")]
     public bool currentAttackBlockable = true;
@@ -96,6 +134,8 @@ public class Boss : Entity
 
     private void Start()
     {
+        //SelectAttack(2);
+        //stateMachine.Initialize(attackState);
         stateMachine.Initialize(combatState);
     }
 
@@ -189,6 +229,8 @@ public class Boss : Entity
 
     }
 
+
+
     public void FaceTargetInCombat()
     {
         if (target == null)
@@ -223,6 +265,12 @@ public class Boss : Entity
             Vector3 movement = animator.deltaPosition;
             movement.y = 0f;
 
+            if (AttackChoice == 2 && lungeDistanceLocked)
+            {
+                measuredLungeTravel += movement.magnitude;
+            }
+            movement = AdjustAttackMovement(movement);
+
             AttackMovementVelocity =
                 movement / Time.fixedDeltaTime;
 
@@ -238,13 +286,25 @@ public class Boss : Entity
         AttackAnimationFinished = false;
         AttackDamageActive = false;
         hitAppliedThisSwing = false;
+        lungeDistanceLocked = false;
+        lungeMovementScale = 1f;
+        lungeTravelRemaining = 0f;
+        AttackMovementVelocity = Vector3.zero;
 
         CurrentComboStep = 1;
+
+        animator.SetInteger("AttackChoice", AttackChoice);
         animator.SetInteger("ComboStep", CurrentComboStep);
+
+        if (AttackChoice == 2)
+            nextLungeTime = Time.time + lungeCooldown;
     }
 
     public void AdvanceCombo(int completedStep)
     {
+        if (AttackChoice != 1)
+            return;
+
         if (stateMachine.currentState != attackState ||
             AttackAnimationFinished ||
             completedStep != CurrentComboStep ||
@@ -280,6 +340,9 @@ public class Boss : Entity
     // Animation event: after the attack's recovery finishes.
     public void FinishAttackAnimation(int completedStep)
     {
+        if (AttackChoice != 1)
+            return;
+
         if (stateMachine.currentState != attackState ||
             completedStep != CurrentComboStep ||
             CurrentComboStep != comboLength)
@@ -301,6 +364,34 @@ public class Boss : Entity
     // Animation event at the swing's impact moment.
     public void CheckAttackHit()
     {
+        if (AttackChoice == 2 && target != null)
+        {
+            Vector3 toffset = target.position - rb.position;
+            toffset.y = 0f;
+
+            float angle = toffset.sqrMagnitude > 0.001f
+                ? Vector3.Angle(transform.forward, toffset)
+                : 0f;
+
+            Debug.Log(
+                $"Lunge impact: " +
+                $"locked={lungeDistanceLocked}, " +
+                $"elapsed={Time.time - lungeLockTime:F3}s, " +
+                $"distance={toffset.magnitude:F2}, " +
+                $"range={attackHitRange:F2}, " +
+                $"angle={angle:F1}, " +
+                $"allowedAngle={attackHitAngle * 0.5f:F1}, " +
+                $"travelRemaining={lungeTravelRemaining:F2}, " +
+                $"damageActive={AttackDamageActive}");
+        }
+
+        if (AttackChoice == 2)
+        {
+            Debug.Log(
+                $"Original lunge travel before impact: " +
+                $"{measuredLungeTravel:F3} metres");
+        }
+
         if (stateMachine.currentState != attackState ||
             !AttackDamageActive ||
             AttackAnimationFinished ||
@@ -359,5 +450,141 @@ public class Boss : Entity
 
         hitAppliedThisSwing = true;
         damageable.Damage(damage);
+    }
+
+    public void FaceTargetAtAttackStart()
+    {
+        if (target == null)
+            return;
+
+        Vector3 direction = target.position - rb.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.001f)
+            return;
+
+        // Immediate alignment before the first attack plays.
+        rb.rotation = Quaternion.LookRotation(direction, Vector3.up);
+    }
+
+    public void BeginUnblockableAttack() {
+        currentAttackParryable = false;
+        currentAttackBlockable = false;
+        SakkiVision.instance.EnableVision();
+    }
+
+    public void FinishUnblockableAttack() {
+        currentAttackParryable = true;
+        currentAttackBlockable = true;
+        SakkiVision.instance.DisableVision();
+    }
+
+    public bool CanLunge(float distance)
+    {
+        return CanAttack &&
+               Time.time >= nextLungeTime &&
+               distance >= lungeMinRange &&
+               distance <= lungeMaxRange;
+    }
+
+    public void SelectAttack(int choice)
+    {
+        AttackChoice = choice;
+    }
+
+    public void FinishLungeAnimation()
+    {
+        if (stateMachine.currentState != attackState ||
+            AttackChoice != 2)
+            return;
+
+        AttackDamageActive = false;
+        AttackAnimationFinished = true;
+    }
+
+    public void LockLungeDistance()
+    {
+        if (stateMachine.currentState != attackState ||
+            AttackChoice != 2 ||
+            lungeDistanceLocked ||
+            target == null)
+            return;
+
+        Vector3 playerVelocity = Vector3.zero;
+
+        Rigidbody targetBody =
+            target.GetComponentInParent<Rigidbody>();
+
+        if (targetBody != null)
+        {
+            playerVelocity = targetBody.linearVelocity;
+            playerVelocity.y = 0f;
+
+            playerVelocity = Vector3.ClampMagnitude(
+                playerVelocity, predictionSpeedLimit);
+        }
+
+        Vector3 prediction = Vector3.ClampMagnitude(
+            playerVelocity * lungeTimeToImpact,
+            maxPredictionDistance);
+
+        Vector3 predictedPosition = target.position + prediction;
+
+        Vector3 toDestination = predictedPosition - rb.position;
+        toDestination.y = 0f;
+
+        float distance = toDestination.magnitude;
+
+        // Aim once toward the predicted impact position.
+        if (distance > 0.001f)
+        {
+            rb.rotation = Quaternion.LookRotation(
+                toDestination / distance,
+                Vector3.up);
+        }
+
+        float requiredTravel = Mathf.Clamp(
+            distance - attackStopDistance,
+            0f,
+            maxLungeTravel);
+
+        lungeMovementScale =
+            requiredTravel / Mathf.Max(0.01f, authoredLungeTravel);
+
+        lungeTravelRemaining = requiredTravel;
+        lungeDistanceLocked = true;
+
+        // Keep these while using your diagnostic logs.
+        lungeLockTime = Time.time;
+        measuredLungeTravel = 0f;
+    }
+
+    private Vector3 AdjustAttackMovement(Vector3 movement)
+    {
+        if (AttackChoice == 2 && lungeDistanceLocked)
+        {
+            movement *= lungeMovementScale;
+
+            movement = Vector3.ClampMagnitude(
+                movement, lungeTravelRemaining);
+
+            lungeTravelRemaining = Mathf.Max(
+                0f,
+                lungeTravelRemaining - movement.magnitude);
+
+            return movement;
+        }
+
+        // Normal combos and the lunge's preparation.
+        if (target == null)
+            return Vector3.zero;
+
+        Vector3 toPlayer = target.position - rb.position;
+        toPlayer.y = 0f;
+
+        float availableMovement =
+            Mathf.Max(0f, toPlayer.magnitude - attackStopDistance);
+
+        return Vector3.ClampMagnitude(movement, availableMovement);
     }
 }

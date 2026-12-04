@@ -28,6 +28,12 @@ public class BossMoveState : BossState
             return;
         }
 
+        if (boss.CanLunge(boss.DistanceToTarget()))
+        {
+            stateMachine.ChangeState(boss.combatState);
+            return;
+        }
+
         if (boss.DistanceToTarget() <= boss.meleeRange + 0.05f)
         {
             stateMachine.ChangeState(boss.combatState);

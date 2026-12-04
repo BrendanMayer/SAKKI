@@ -12,13 +12,15 @@ public class BossAttackState : BossState
 
     public override void Enter()
     {
+
+        boss.StopMovement();
+        boss.FaceTargetAtAttackStart();
         boss.BeginAttack();
 
         base.Enter();
 
         boss.CURRENT_STATE = Boss.STATES.ATTACK;
         boss.IsGuarding = false;
-        boss.StopMovement();
     }
 
     public override void Update()

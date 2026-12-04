@@ -39,10 +39,16 @@ public class BossCombatState : BossState
             return;
         }
 
-        // Slightly larger than Move's stopping tolerance.
-        float attackDistance = boss.meleeRange + 0.1f;
+        float distance = boss.DistanceToTarget();
 
-        if (boss.DistanceToTarget() > attackDistance)
+        if (boss.CanLunge(distance))
+        {
+            boss.SelectAttack(2);
+            stateMachine.ChangeState(boss.attackState);
+            return;
+        }
+
+        if (distance > boss.meleeRange + 0.1f)
         {
             stateMachine.ChangeState(boss.moveState);
             return;
@@ -50,6 +56,7 @@ public class BossCombatState : BossState
 
         if (boss.CanAttack)
         {
+            boss.SelectAttack(1);
             stateMachine.ChangeState(boss.attackState);
             return;
         }
